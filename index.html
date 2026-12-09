@@ -61,21 +61,11 @@
     <div class="row">
       <div class="col">
         <label>참가자 (한 줄에 한 명 · 최대 20명)</label>
-        <textarea id="names">가영
-나준
-다솔
-라현
-마음
-바다</textarea>
+        <textarea id="names" placeholder="한 줄에 한 명씩 적어주세요&#10;&#10;예)&#10;홍길동&#10;김철수&#10;이영희"></textarea>
       </div>
       <div class="col">
         <label>결과 (한 줄에 하나)</label>
-        <textarea id="prizes">🎁 당첨
-꽝
-꽝
-🍗 치킨
-꽝
-꽝</textarea>
+        <textarea id="prizes" placeholder="한 줄에 하나씩 적어주세요&#10;&#10;예)&#10;🥇 1등&#10;꽝&#10;꽝"></textarea>
       </div>
       <div class="col" style="flex:0 0 190px">
         <label>사다리 가로줄 수 (4 ~ 100,000)</label>
@@ -85,7 +75,8 @@
           <button data-rows="1000">1천</button><button data-rows="10000">1만</button>
           <button data-rows="100000">10만</button>
         </div>
-        <div class="btns"><button class="ghost" id="rebuild">사다리 새로 만들기</button></div>
+        <div class="btns"><button class="ghost" id="rebuild">사다리 새로 만들기</button>
+          <button class="ghost" id="restore">기본값 복원</button></div>
       </div>
     </div>
   </div>
@@ -119,7 +110,7 @@ var PAL=["#5b8cff","#ff6b8a","#2fd27a","#ffb545","#9a7bff","#38c6d9","#f4705a","
 var TAU=Math.PI*2, MAXROWS=100000, MAXNAMES=20;
 var DRAW_RUNGS={cyl:240,flat:420}, TRACE_PTS=2600;
 
-var S={mode:"cyl",n:6,rows:14,names:[],prizes:[],gaps:null,rot:0,busy:false,
+var S={mode:"cyl",ready:false,n:6,rows:14,names:[],prizes:[],gaps:null,rot:0,busy:false,
        revealed:{},trace:null,hotStart:-1,hotEnd:-1,stride:1};
 
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -130,7 +121,10 @@ function gap(r,i){return S.gaps[r*S.n+i]===1;}
 
 /* ---------- 입력 & 사다리 생성 ---------- */
 function readInputs(){
-  var nm=lines($("names").value); if(nm.length<2) nm=["A","B"]; if(nm.length>MAXNAMES) nm=nm.slice(0,MAXNAMES);
+  var nm=lines($("names").value);
+  S.ready=nm.length>=2;
+  if(!S.ready) return;
+  if(nm.length>MAXNAMES) nm=nm.slice(0,MAXNAMES);
   S.names=nm; S.n=nm.length;
   var pz=lines($("prizes").value); S.prizes=[];
   for(var i=0;i<S.n;i++) S.prizes.push(pz.length?pz[i%pz.length]:("결과 "+(i+1)));
@@ -369,7 +363,7 @@ function updateNote(){
 function easeOut(t){return 1-Math.pow(1-t,4);}
 
 function spin(){
-  if(S.busy)return; S.busy=true; setBusy(true);
+  if(S.busy||!S.ready)return; S.busy=true; setBusy(true);
   $("status").textContent="돌리는 중...";
   var n=S.n,idx=(Math.random()*n)|0,from=S.rot,target=-idx,t0=null,DUR=4000;
   while(target>from-n*5) target-=n;
@@ -388,7 +382,7 @@ function spin(){
 }
 
 function run(start){
-  if(S.busy)return; S.busy=true; setBusy(true);
+  if(S.busy||!S.ready)return; S.busy=true; setBusy(true);
   S.hotStart=start; S.hotEnd=-1;
   var tr=logicalPath(start); S.trace=tr;
   $("status").innerHTML='<span class="hl">'+esc(S.names[start])+'</span> 출발! 🪜';
@@ -411,7 +405,7 @@ function run(start){
 }
 
 function runAll(){
-  if(S.busy)return;
+  if(S.busy||!S.ready)return;
   for(var i=0;i<S.n;i++){var tr=logicalPath(i);S.revealed[S.names[i]]=S.prizes[tr.end];}
   S.trace=null;S.hotEnd=-1;
   $("status").textContent="전원 결과 공개 ✅";
@@ -428,7 +422,7 @@ function renderTable(){
 /* ---------- 상호작용 ---------- */
 var drag=null;
 $("stage").addEventListener("pointerdown",function(e){
-  if(S.busy)return;
+  if(S.busy||!S.ready)return;
   drag={x:e.clientX,rot:S.rot,moved:0,target:e.target};
   $("stage").classList.add("dragging");
   try{$("stage").setPointerCapture(e.pointerId);}catch(err){}
@@ -456,30 +450,74 @@ $("stage").addEventListener("pointercancel",function(){drag=null;$("stage").clas
 
 function setMode(m){
   S.mode=m;
+  if(!S.ready){$("mCyl").classList.toggle("on",m==="cyl");$("mFlat").classList.toggle("on",m==="flat");save();return;}
   $("mCyl").classList.toggle("on",m==="cyl");
   $("mFlat").classList.toggle("on",m==="flat");
-  updateNote(); render();
+  updateNote(); render(); save();
 }
 $("mCyl").addEventListener("click",function(){if(!S.busy)setMode("cyl");});
 $("mFlat").addEventListener("click",function(){if(!S.busy)setMode("flat");});
 $("spin").addEventListener("click",spin);
 $("runAll").addEventListener("click",runAll);
 $("reset").addEventListener("click",function(){
-  if(S.busy)return;
+  if(S.busy||!S.ready)return;
   S.revealed={};S.trace=null;S.hotStart=-1;S.hotEnd=-1;
   $("status").textContent="룰렛을 돌려주세요"; render(); renderTable();
 });
+/* ---------- 저장 (재접속해도 유지) ---------- */
+var STORE="cylLadder.v1";
+var DEFAULTS={names:$("names").value,prizes:$("prizes").value,rows:$("rows").value,mode:"cyl"};
+function save(){
+  try{ localStorage.setItem(STORE,JSON.stringify({
+    names:$("names").value, prizes:$("prizes").value, rows:$("rows").value, mode:S.mode
+  })); }catch(e){}
+}
+function load(){
+  var d=null;
+  try{ d=JSON.parse(localStorage.getItem(STORE)||"null"); }catch(e){}
+  if(!d||typeof d!=="object") return;
+  if(typeof d.names==="string"&&d.names.trim()) $("names").value=d.names;
+  if(typeof d.prizes==="string"&&d.prizes.trim()) $("prizes").value=d.prizes;
+  if(d.rows!==undefined&&!isNaN(parseInt(d.rows,10))) $("rows").value=parseInt(d.rows,10);
+  if(d.mode==="flat"||d.mode==="cyl"){
+    S.mode=d.mode;
+    $("mCyl").classList.toggle("on",S.mode==="cyl");
+    $("mFlat").classList.toggle("on",S.mode==="flat");
+  }
+}
+function restoreDefaults(){
+  try{ localStorage.removeItem(STORE); }catch(e){}
+  $("names").value=DEFAULTS.names; $("prizes").value=DEFAULTS.prizes; $("rows").value=DEFAULTS.rows;
+  S.mode=DEFAULTS.mode;
+  $("mCyl").classList.toggle("on",true); $("mFlat").classList.toggle("on",false);
+  rebuild();
+}
+
+function showEmpty(){
+  var svg=$("stage");
+  svg.setAttribute("viewBox","0 0 620 260"); svg.setAttribute("width",620); svg.setAttribute("height",260);
+  svg.innerHTML='<text x="310" y="120" text-anchor="middle" font-size="18" font-weight="700" fill="var(--muted)">참가자를 2명 이상 입력해 주세요</text>'+
+    '<text x="310" y="152" text-anchor="middle" font-size="13" fill="var(--muted)">위 ‘참가자’ 칸에 한 줄에 한 명씩 적으면 사다리가 만들어집니다</text>';
+  $("status").textContent="";
+  $("sampleNote").innerHTML="";
+  $("spin").disabled=true; $("runAll").disabled=true;
+}
 function rebuild(){
-  readInputs(); FG=flatGeo(); buildLadder(); updateNote();
+  readInputs(); save();
+  if(!S.ready){ S.trace=null; S.revealed={}; showEmpty(); renderTable(); return; }
+  FG=flatGeo(); buildLadder(); updateNote();
+  $("spin").disabled=false; $("runAll").disabled=false;
   $("status").textContent="룰렛을 돌려주세요";
   render(); renderTable();
 }
 $("rebuild").addEventListener("click",function(){if(!S.busy)rebuild();});
+$("restore").addEventListener("click",function(){if(!S.busy)restoreDefaults();});
 ["names","prizes","rows"].forEach(function(id){$(id).addEventListener("change",function(){if(!S.busy)rebuild();});});
 Array.prototype.forEach.call(document.querySelectorAll(".quick button"),function(b){
   b.addEventListener("click",function(){ if(S.busy)return; $("rows").value=b.getAttribute("data-rows"); rebuild(); });
 });
 
+load();
 rebuild();
 })();
 </script>

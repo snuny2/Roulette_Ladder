@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>원통 사다리타기</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#171a23; --panel2:#1e222e; --line:#2b3040;
+    --fg:#e8ebf2; --muted:#9aa3b8; --accent:#5b8cff; --accent2:#ff6b8a; --face:#232838;
+  }
+  @media (prefers-color-scheme: light){
+    :root:not([data-theme="dark"]){
+      --bg:#f4f6fb; --panel:#fff; --panel2:#eef1f8; --line:#d3daea;
+      --fg:#171a23; --muted:#5d667e; --accent:#2f62e8; --accent2:#e13a63; --face:#e9edf7;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);padding:20px 16px 56px;
+    font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}
+  .wrap{max-width:1000px;margin:0 auto}
+  h1{font-size:21px;margin:0 0 4px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:13px;line-height:1.6;margin-bottom:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .col{flex:1 1 230px;min-width:0}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  textarea,input[type=number]{width:100%;background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+    border-radius:10px;padding:10px;font:inherit;font-size:14px;resize:vertical}
+  textarea{min-height:104px;line-height:1.5}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 16px;
+    font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{background:transparent;color:var(--muted);border-radius:0;padding:10px 14px;font-weight:600}
+  .seg button.on{background:var(--accent);color:#fff;font-weight:800}
+  .quick{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .quick button{padding:6px 10px;font-size:12px;font-weight:600;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  #stageWrap{display:flex;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+  svg#stage{display:block;max-width:100%;height:auto;cursor:grab}
+  svg#stage.dragging{cursor:grabbing}
+  #status{min-height:24px;font-size:15px;font-weight:700;text-align:center;margin-top:6px}
+  #status .hl{color:var(--accent2)}
+  .note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6;text-align:center}
+  #sampleNote{color:var(--accent2);font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-size:12px;font-weight:600}
+  .chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--panel2);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛢️ 원통 사다리타기</h1>
+  <div class="sub">사다리의 양 끝이 이어진 <b>원통</b> 구조라 가장자리·중앙 구분 없이 모든 자리가 동등합니다.
+  원통 <b>윗면이 곧 룰렛</b>이고, 돌려서 멈춘 자리에서 그대로 사다리를 타고 내려갑니다. 드래그하면 원통을 돌려볼 수 있어요.</div>
+
+  <div class="card">
+    <div class="row">
+      <div class="col">
+        <label>참가자 (한 줄에 한 명 · 최대 20명)</label>
+        <textarea id="names">가영
+나준
+다솔
+라현
+마음
+바다</textarea>
+      </div>
+      <div class="col">
+        <label>결과 (한 줄에 하나)</label>
+        <textarea id="prizes">🎁 당첨
+꽝
+꽝
+🍗 치킨
+꽝
+꽝</textarea>
+      </div>
+      <div class="col" style="flex:0 0 190px">
+        <label>사다리 가로줄 수 (4 ~ 100,000)</label>
+        <input id="rows" type="number" min="4" max="100000" step="1" value="14">
+        <div class="quick">
+          <button data-rows="14">14</button><button data-rows="100">100</button>
+          <button data-rows="1000">1천</button><button data-rows="10000">1만</button>
+          <button data-rows="100000">10만</button>
+        </div>
+        <div class="btns"><button class="ghost" id="rebuild">사다리 새로 만들기</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="btns" style="margin:0 0 12px;justify-content:center">
+      <span class="seg">
+        <button id="mCyl" class="on">원통 보기</button><button id="mFlat">펼쳐 보기</button>
+      </span>
+      <button id="spin">🎯 룰렛 돌리기</button>
+      <button class="ghost" id="runAll">전원 결과</button>
+      <button class="ghost" id="reset">초기화</button>
+    </div>
+    <div id="stageWrap"><svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div id="status">룰렛을 돌려주세요</div>
+    <div class="note"><span id="sampleNote"></span><span id="baseNote">좌우로 <b>드래그</b>하면 원통이 돌아갑니다 · 이름을 클릭하면 그 사람만 바로 타기</span></div>
+  </div>
+
+  <div class="card">
+    <table><thead><tr><th>참가자</th><th>결과</th></tr></thead>
+    <tbody id="tbody"><tr><td colspan="2" style="color:var(--muted)">아직 결과가 없습니다.</td></tr></tbody></table>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i);};
+var PAL=["#5b8cff","#ff6b8a","#2fd27a","#ffb545","#9a7bff","#38c6d9","#f4705a","#73c93f","#e65fb5","#4b9fe1","#ffd166","#7f8cff",
+  "#00b3a4","#ff9f43","#b06cff","#3fa7ff","#ef5da8","#5bd68a","#d9a441","#6ec6ff"];
+var TAU=Math.PI*2, MAXROWS=100000, MAXNAMES=20;
+var DRAW_RUNGS={cyl:240,flat:420}, TRACE_PTS=2600;
+
+var S={mode:"cyl",n:6,rows:14,names:[],prizes:[],gaps:null,rot:0,busy:false,
+       revealed:{},trace:null,hotStart:-1,hotEnd:-1,stride:1};
+
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function lines(t){return t.split("\n").map(function(s){return s.trim();}).filter(function(s){return s.length;});}
+function mod(a,m){return ((a%m)+m)%m;}
+function fmt(v){return v.toLocaleString("ko-KR");}
+function gap(r,i){return S.gaps[r*S.n+i]===1;}
+
+/* ---------- 입력 & 사다리 생성 ---------- */
+function readInputs(){
+  var nm=lines($("names").value); if(nm.length<2) nm=["A","B"]; if(nm.length>MAXNAMES) nm=nm.slice(0,MAXNAMES);
+  S.names=nm; S.n=nm.length;
+  var pz=lines($("prizes").value); S.prizes=[];
+  for(var i=0;i<S.n;i++) S.prizes.push(pz.length?pz[i%pz.length]:("결과 "+(i+1)));
+  var r=parseInt($("rows").value,10); if(isNaN(r))r=14;
+  S.rows=Math.max(4,Math.min(MAXROWS,r));
+  if(String(S.rows)!==$("rows").value) $("rows").value=S.rows;
+}
+function buildLadder(){
+  var n=S.n,rows=S.rows,g=new Uint8Array(rows*n),o=new Int32Array(n),used=new Uint8Array(n),r,i,k;
+  for(i=0;i<n;i++) o[i]=i;
+  for(r=0;r<rows;r++){
+    var base=r*n;
+    used.fill(0);
+    for(i=n-1;i>0;i--){k=(Math.random()*(i+1))|0;var t=o[i];o[i]=o[k];o[k]=t;}
+    for(k=0;k<n;k++){
+      var gi=o[k],a=gi,b=(gi+1)%n;
+      if(used[a]||used[b])continue;
+      if(Math.random()<0.55){g[base+gi]=1;used[a]=1;used[b]=1;}
+    }
+  }
+  S.gaps=g; S.revealed={}; S.trace=null; S.hotStart=-1; S.hotEnd=-1;
+}
+
+/* ---------- 기하 ---------- */
+var CYL={W:760,H:660,cx:380,R:250,ky:0.30,topCy:210,bodyH:330};
+function flatGeo(){
+  var step=S.n<=6?108:(S.n<=9?90:(S.n<=12?76:62)), pad=S.n<=12?62:46;
+  var W=Math.max(620,pad*2+step*(S.n-1));
+  var h=Math.max(260,Math.min(560,S.rows*28));
+  var top=312;
+  return {W:W,step:step,pad:pad,wcx:W/2,wcy:132,Rw:100,top:top,
+          bottom:top+h,H:top+h+46,lEdge:16,rEdge:W-16};
+}
+var FG=flatGeo();
+function colX(i){return FG.pad+i*FG.step;}
+function rowFrac(r){return (r+1)/(S.rows+1);}
+function phi(u){return (u+S.rot)*TAU/S.n;}
+function pCylX(u){return CYL.cx+CYL.R*Math.sin(phi(u));}
+function pCyl(u,y){var p=phi(u);return {x:CYL.cx+CYL.R*Math.sin(p),y:CYL.topCy+CYL.R*CYL.ky*Math.cos(p)+y*CYL.bodyH,d:Math.cos(p)};}
+function pFlat(u,y){var uu=mod(u,S.n);return {x:FG.pad+uu*FG.step,y:FG.top+y*(FG.bottom-FG.top),d:1,uu:uu};}
+function shade(d){var t=(d+1)/2;return 0.16+0.84*t*t;}
+
+/* 가로줄을 몇 개 건너뛰며 그릴지 */
+function rungStride(){return Math.max(1,Math.ceil(S.rows/DRAW_RUNGS[S.mode]));}
+
+/* ---------- 경로(전체 계산, 타입배열) ---------- */
+function logicalPath(start){
+  var n=S.n,rows=S.rows,K=rows>3000?1:(rows>400?3:10);
+  var cap=4+rows*(K+1), pu=new Float64Array(cap), py=new Float64Array(cap), c=0;
+  var cur=start,r,t;
+  pu[c]=start; py[c]=0; c++;
+  for(r=0;r<rows;r++){
+    var cc=mod(cur,n),dir=0;
+    if(gap(r,cc))dir=1; else if(gap(r,mod(cc-1,n)))dir=-1;
+    if(!dir)continue;
+    var y=rowFrac(r);
+    pu[c]=cur; py[c]=y; c++;
+    for(t=1;t<=K;t++){ pu[c]=cur+dir*t/K; py[c]=y; c++; }
+    cur+=dir;
+  }
+  pu[c]=cur; py[c]=1; c++;
+  var cum=new Float64Array(c),i;
+  for(i=1;i<c;i++) cum[i]=cum[i-1]+Math.hypot((pu[i]-pu[i-1])*110,(py[i]-py[i-1])*420);
+  return {pu:pu,py:py,cum:cum,len:c,total:cum[c-1],start:start,end:mod(cur,n),at:0};
+}
+function seek(tr,upto){ /* cum[i] <= upto 인 마지막 i */
+  var lo=0,hi=tr.len-1,mid;
+  while(lo<hi){ mid=(lo+hi+1)>>1; if(tr.cum[mid]<=upto) lo=mid; else hi=mid-1; }
+  return lo;
+}
+/* 그릴 점들을 최대 TRACE_PTS개로 솎아서 반환 */
+function tracePoints(tr){
+  var upto=Math.max(0,Math.min(tr.total,tr.at)), hi=seek(tr,upto);
+  var stride=Math.max(1,Math.ceil((hi+1)/TRACE_PTS)), out=[],i;
+  for(i=0;i<=hi;i+=stride) out.push({u:tr.pu[i],y:tr.py[i]});
+  if(hi<tr.len-1){
+    var seg=tr.cum[hi+1]-tr.cum[hi],k=seg?(upto-tr.cum[hi])/seg:0;
+    out.push({u:tr.pu[hi]+(tr.pu[hi+1]-tr.pu[hi])*k, y:tr.py[hi]+(tr.py[hi+1]-tr.py[hi])*k});
+  } else if(out.length===0||out[out.length-1].u!==tr.pu[hi]) out.push({u:tr.pu[hi],y:tr.py[hi]});
+  return out;
+}
+
+/* ---------- 마크업 ---------- */
+function line(x1,y1,x2,y2,stroke,w,op,dash){
+  return '<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+
+    '" stroke="'+stroke+'" stroke-width="'+w+'" stroke-linecap="round" opacity="'+op.toFixed(3)+'"'+(dash?' stroke-dasharray="6 5"':'')+'/>';
+}
+function poly(pts,stroke,w,op){
+  if(pts.length<2)return"";
+  var i,d="M"+pts[0].x.toFixed(1)+" "+pts[0].y.toFixed(1);
+  for(i=1;i<pts.length;i++) d+="L"+pts[i].x.toFixed(1)+" "+pts[i].y.toFixed(1);
+  return '<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round" opacity="'+op+'"/>';
+}
+function txt(x,y,s,fill,op,size,extra){
+  return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="middle" dominant-baseline="middle" font-size="'+size+
+    '" font-weight="700" fill="'+fill+'" opacity="'+op+'" '+(extra||"")+'>'+esc(s)+'</text>';
+}
+
+function topFace(){
+  var n=S.n,out=[],i,j,SEG=14;
+  out.push('<ellipse cx="'+CYL.cx+'" cy="'+CYL.topCy+'" rx="'+CYL.R+'" ry="'+(CYL.R*CYL.ky)+'" fill="var(--face)"/>');
+  for(i=0;i<n;i++){
+    var a0=phi(i-0.5),a1=phi(i+0.5),d="M"+CYL.cx+" "+CYL.topCy;
+    for(j=0;j<=SEG;j++){var a=a0+(a1-a0)*j/SEG;
+      d+=" L"+(CYL.cx+CYL.R*Math.sin(a)).toFixed(1)+" "+(CYL.topCy+CYL.R*CYL.ky*Math.cos(a)).toFixed(1);}
+    out.push('<path d="'+d+' Z" fill="'+PAL[i%PAL.length]+'" opacity="0.92" stroke="rgba(0,0,0,.2)"/>');
+  }
+  for(i=0;i<n;i++){
+    var a=phi(i),tx=CYL.cx+CYL.R*0.66*Math.sin(a),ty=CYL.topCy+CYL.R*CYL.ky*0.66*Math.cos(a);
+    out.push(txt(tx,ty,S.names[i],"#fff",1,n>14?9:(n>9?11:13),'data-col="'+i+'" style="cursor:pointer"'));
+  }
+  out.push('<ellipse cx="'+CYL.cx+'" cy="'+CYL.topCy+'" rx="'+CYL.R+'" ry="'+(CYL.R*CYL.ky)+'" fill="none" stroke="var(--line)" stroke-width="2"/>');
+  out.push('<circle cx="'+CYL.cx+'" cy="'+CYL.topCy+'" r="26" fill="var(--panel)" stroke="var(--line)" stroke-width="2" id="hub" style="cursor:pointer"/>');
+  out.push(txt(CYL.cx,CYL.topCy,"SPIN","var(--fg)",1,12,'id="hubT" style="pointer-events:none"'));
+  return out.join("");
+}
+
+function renderCyl(){
+  var n=S.n,i,r,items=[],out=[],st=rungStride();
+  var botY=CYL.topCy+CYL.bodyH, arcSeg=S.rows>2000?4:10;
+  out.push('<ellipse cx="'+CYL.cx+'" cy="'+botY+'" rx="'+CYL.R+'" ry="'+(CYL.R*CYL.ky)+'" fill="none" stroke="var(--line)" stroke-width="2" opacity=".7"/>');
+  for(i=0;i<n;i++){
+    var a=pCyl(i,0),b=pCyl(i,1),dep=a.d,op=shade(dep);
+    items.push({d:dep,m:line(a.x,a.y,b.x,b.y,PAL[i%PAL.length],2+1.5*(dep+1)/2,op)});
+    items.push({d:dep+0.001,m:'<circle cx="'+b.x.toFixed(1)+'" cy="'+b.y.toFixed(1)+'" r="4" fill="'+PAL[i%PAL.length]+'" opacity="'+op.toFixed(3)+'"/>'});
+    var hotE=(S.hotEnd===i);
+    items.push({d:dep+0.002,m:txt(b.x,b.y+20,S.prizes[i],hotE?"var(--accent2)":"var(--muted)",op,n>14?10:(hotE?14:12))});
+  }
+  for(r=0;r<S.rows;r+=st){
+    for(i=0;i<n;i++){
+      if(!gap(r,i))continue;
+      var y=rowFrac(r),pts=[],j,dsum=0;
+      for(j=0;j<=arcSeg;j++){var p=pCyl(i+j/arcSeg,y);pts.push(p);dsum+=p.d;}
+      var dep2=dsum/(arcSeg+1);
+      items.push({d:dep2-0.0005,m:poly(pts,"var(--muted)",2+(dep2+1)/2,(shade(dep2)*0.85).toFixed(3))});
+    }
+  }
+  items.sort(function(a,b){return a.d-b.d;});
+  var k=0;
+  while(k<items.length&&items[k].d<0){out.push(items[k].m);k++;}
+  out.push(topFace());
+  while(k<items.length){out.push(items[k].m);k++;}
+  if(S.trace) out.push(traceMarkup(pCyl,true));
+  var py=CYL.topCy+CYL.R*CYL.ky;
+  out.push('<path d="M'+CYL.cx+' '+(py+8)+' l-11 20 l22 0 Z" fill="var(--accent2)" opacity=".95"/>');
+  out.push('<text x="'+CYL.cx+'" y="'+(py+44)+'" text-anchor="middle" font-size="11" fill="var(--muted)">▲ 출발 지점</text>');
+  return {W:CYL.W,H:CYL.H,body:out.join("")};
+}
+
+function renderFlat(){
+  FG=flatGeo();
+  var n=S.n,i,r,out=[],SEG=16,j,st=rungStride();
+  for(i=0;i<n;i++){
+    var a0=phi(i-0.5),a1=phi(i+0.5),d="M"+FG.wcx+" "+FG.wcy;
+    for(j=0;j<=SEG;j++){var a=a0+(a1-a0)*j/SEG;
+      d+=" L"+(FG.wcx+FG.Rw*Math.sin(a)).toFixed(1)+" "+(FG.wcy+FG.Rw*Math.cos(a)).toFixed(1);}
+    out.push('<path d="'+d+' Z" fill="'+PAL[i%PAL.length]+'" opacity=".92" stroke="rgba(0,0,0,.2)"/>');
+  }
+  for(i=0;i<n;i++){
+    var ang=phi(i),tx=FG.wcx+FG.Rw*0.66*Math.sin(ang),ty=FG.wcy+FG.Rw*0.66*Math.cos(ang);
+    out.push(txt(tx,ty,S.names[i],"#fff",1,n>14?8:(n>9?10:12),
+      'transform="rotate('+(-ang*180/Math.PI).toFixed(1)+' '+tx.toFixed(1)+' '+ty.toFixed(1)+')" data-col="'+i+'" style="cursor:pointer"'));
+  }
+  out.push('<circle cx="'+FG.wcx+'" cy="'+FG.wcy+'" r="'+FG.Rw+'" fill="none" stroke="var(--line)" stroke-width="2"/>');
+  out.push('<circle cx="'+FG.wcx+'" cy="'+FG.wcy+'" r="24" fill="var(--panel)" stroke="var(--line)" stroke-width="2" id="hub" style="cursor:pointer"/>');
+  out.push(txt(FG.wcx,FG.wcy,"SPIN","var(--fg)",1,12,'id="hubT" style="pointer-events:none"'));
+  var pyy=FG.wcy+FG.Rw;
+  out.push('<path d="M'+FG.wcx+' '+(pyy+24)+' l-11 -20 l22 0 Z" fill="var(--accent2)"/>');
+  out.push(line(FG.wcx,pyy+26,colX(mod(Math.round(-S.rot),n)),FG.top-26,"var(--accent2)",2,.5,true));
+
+  for(i=0;i<n;i++) out.push(line(colX(i),FG.top,colX(i),FG.bottom,"var(--line)",3,1));
+  for(r=0;r<S.rows;r+=st){
+    var y=FG.top+rowFrac(r)*(FG.bottom-FG.top);
+    for(i=0;i<n;i++){
+      if(!gap(r,i))continue;
+      if(i===n-1){
+        out.push(line(colX(n-1),y,FG.rEdge,y,"var(--accent2)",3,.85,true));
+        out.push(line(FG.lEdge,y,colX(0),y,"var(--accent2)",3,.85,true));
+      } else out.push(line(colX(i),y,colX(i+1),y,"var(--muted)",3,.75));
+    }
+  }
+  for(i=0;i<n;i++){
+    out.push('<circle cx="'+colX(i)+'" cy="'+(FG.top-16)+'" r="6" fill="'+PAL[i%PAL.length]+'" data-col="'+i+'" style="cursor:pointer"/>');
+    out.push(txt(colX(i),FG.top-34,S.names[i],S.hotStart===i?"var(--accent2)":"var(--fg)",1,n>12?10:12,'data-col="'+i+'" style="cursor:pointer"'));
+    out.push(txt(colX(i),FG.bottom+20,S.prizes[i],S.hotEnd===i?"var(--accent2)":"var(--muted)",1,S.hotEnd===i?(n>12?12:14):(n>12?10:12)));
+  }
+  if(S.trace) out.push(traceMarkup(pFlat,false));
+  return {W:FG.W,H:FG.H,body:out.join("")};
+}
+
+function traceMarkup(proj,isCyl){
+  var tr=S.trace,raw=tracePoints(tr),color=PAL[tr.start%PAL.length];
+  var segs=[],cur=[],i,prevBack=null,prevU=null,prevUU=null,out=[];
+  for(i=0;i<raw.length;i++){
+    var p=proj(raw[i].u,raw[i].y);
+    if(isCyl){
+      var back=p.d<0;
+      if(prevBack!==null&&back!==prevBack){cur.push(p);segs.push({pts:cur,back:prevBack});cur=[p];}
+      else cur.push(p);
+      prevBack=back;
+    } else {
+      if(prevUU!==null){
+        var du=p.uu-prevUU, step=Math.abs(raw[i].u-prevU);
+        if(step<=1.0001&&du<-S.n/2){cur.push({x:FG.rEdge,y:p.y});segs.push({pts:cur,back:false});cur=[{x:FG.lEdge,y:p.y},p];}
+        else if(step<=1.0001&&du>S.n/2){cur.push({x:FG.lEdge,y:p.y});segs.push({pts:cur,back:false});cur=[{x:FG.rEdge,y:p.y},p];}
+        else if(Math.abs(du)>S.n/2){segs.push({pts:cur,back:false});cur=[p];}
+        else cur.push(p);
+      } else cur.push(p);
+      prevUU=p.uu;
+    }
+    prevU=raw[i].u;
+  }
+  if(cur.length) segs.push({pts:cur,back:isCyl?prevBack:false});
+  var w=S.rows>5000?1.2:(S.rows>400?2.5:5), base=S.rows>5000?0.6:1;
+  for(i=0;i<segs.length;i++) out.push(poly(segs[i].pts,color,w,segs[i].back?base*0.3:base));
+  var L=segs.length?segs[segs.length-1].pts:null;
+  if(L&&L.length) out.push('<circle cx="'+L[L.length-1].x.toFixed(1)+'" cy="'+L[L.length-1].y.toFixed(1)+'" r="6" fill="'+color+'"/>');
+  return out.join("");
+}
+
+function render(){
+  var r=(S.mode==="cyl")?renderCyl():renderFlat();
+  var svg=$("stage");
+  svg.setAttribute("viewBox","0 0 "+r.W+" "+r.H);
+  svg.setAttribute("width",r.W); svg.setAttribute("height",r.H);
+  svg.innerHTML=r.body;
+}
+function updateNote(){
+  var st=rungStride();
+  $("sampleNote").innerHTML = st>1
+    ? "가로줄 "+fmt(S.rows)+"개 중 "+fmt(Math.ceil(S.rows/st))+"개만 그려집니다 (결과 계산은 전체 "+fmt(S.rows)+"줄 적용) · "
+    : "";
+}
+
+/* ---------- 애니메이션 ---------- */
+function easeOut(t){return 1-Math.pow(1-t,4);}
+
+function spin(){
+  if(S.busy)return; S.busy=true; setBusy(true);
+  $("status").textContent="돌리는 중...";
+  var n=S.n,idx=(Math.random()*n)|0,from=S.rot,target=-idx,t0=null,DUR=4000;
+  while(target>from-n*5) target-=n;
+  requestAnimationFrame(function step(ts){
+    if(t0===null)t0=ts;
+    var k=Math.max(0,Math.min(1,(ts-t0)/DUR));
+    S.rot=from+(target-from)*easeOut(k);
+    render();
+    if(k<1) requestAnimationFrame(step);
+    else{
+      S.rot=target; render();
+      $("status").innerHTML='🎯 <span class="hl">'+esc(S.names[idx])+'</span> 당첨! 사다리 출발...';
+      S.busy=false; setTimeout(function(){run(idx);},420);
+    }
+  });
+}
+
+function run(start){
+  if(S.busy)return; S.busy=true; setBusy(true);
+  S.hotStart=start; S.hotEnd=-1;
+  var tr=logicalPath(start); S.trace=tr;
+  $("status").innerHTML='<span class="hl">'+esc(S.names[start])+'</span> 출발! 🪜';
+  var speed=Math.max(330,tr.total/4.5),t0=null;
+  requestAnimationFrame(function step(ts){
+    if(t0===null)t0=ts;
+    tr.at=Math.max(0,Math.min(tr.total,(ts-t0)/1000*speed));
+    if(S.mode==="cyl"){
+      var i=seek(tr,tr.at);
+      S.rot+=(-tr.pu[i]-S.rot)*0.12;
+    }
+    render();
+    if(tr.at<tr.total) requestAnimationFrame(step);
+    else{
+      S.hotEnd=tr.end; S.revealed[S.names[start]]=S.prizes[tr.end];
+      $("status").innerHTML='<span class="hl">'+esc(S.names[start])+'</span> → <b>'+esc(S.prizes[tr.end])+'</b>';
+      S.busy=false; setBusy(false); render(); renderTable();
+    }
+  });
+}
+
+function runAll(){
+  if(S.busy)return;
+  for(var i=0;i<S.n;i++){var tr=logicalPath(i);S.revealed[S.names[i]]=S.prizes[tr.end];}
+  S.trace=null;S.hotEnd=-1;
+  $("status").textContent="전원 결과 공개 ✅";
+  render(); renderTable();
+}
+function setBusy(b){$("spin").disabled=b;$("runAll").disabled=b;$("rebuild").disabled=b;}
+function renderTable(){
+  var tb=$("tbody"),rows=S.names.filter(function(nm){return S.revealed[nm]!==undefined;});
+  tb.innerHTML=rows.length?rows.map(function(nm){
+    return "<tr><td>"+esc(nm)+'</td><td><span class="chip">'+esc(S.revealed[nm])+"</span></td></tr>";}).join("")
+    :'<tr><td colspan="2" style="color:var(--muted)">아직 결과가 없습니다.</td></tr>';
+}
+
+/* ---------- 상호작용 ---------- */
+var drag=null;
+$("stage").addEventListener("pointerdown",function(e){
+  if(S.busy)return;
+  drag={x:e.clientX,rot:S.rot,moved:0,target:e.target};
+  $("stage").classList.add("dragging");
+  try{$("stage").setPointerCapture(e.pointerId);}catch(err){}
+});
+$("stage").addEventListener("pointermove",function(e){
+  if(!drag)return;
+  var box=$("stage").getBoundingClientRect();
+  var sc=(S.mode==="cyl"?CYL.W:FG.W)/box.width;
+  drag.moved=Math.max(drag.moved,Math.abs(e.clientX-drag.x));
+  var Rr=(S.mode==="cyl")?CYL.R:FG.Rw;
+  S.rot=drag.rot+(e.clientX-drag.x)*sc*S.n/(TAU*Rr);
+  render();
+});
+function endDrag(e){
+  if(!drag)return;
+  var moved=drag.moved,d0=drag; drag=null; $("stage").classList.remove("dragging");
+  if(moved<5){
+    var t=(d0&&d0.target)||e.target, col=t&&t.getAttribute&&t.getAttribute("data-col");
+    if(t&&(t.id==="hub"||t.id==="hubT")) spin();
+    else if(col!==null&&col!==undefined&&col!=="") run(parseInt(col,10));
+  }
+}
+$("stage").addEventListener("pointerup",endDrag);
+$("stage").addEventListener("pointercancel",function(){drag=null;$("stage").classList.remove("dragging");});
+
+function setMode(m){
+  S.mode=m;
+  $("mCyl").classList.toggle("on",m==="cyl");
+  $("mFlat").classList.toggle("on",m==="flat");
+  updateNote(); render();
+}
+$("mCyl").addEventListener("click",function(){if(!S.busy)setMode("cyl");});
+$("mFlat").addEventListener("click",function(){if(!S.busy)setMode("flat");});
+$("spin").addEventListener("click",spin);
+$("runAll").addEventListener("click",runAll);
+$("reset").addEventListener("click",function(){
+  if(S.busy)return;
+  S.revealed={};S.trace=null;S.hotStart=-1;S.hotEnd=-1;
+  $("status").textContent="룰렛을 돌려주세요"; render(); renderTable();
+});
+function rebuild(){
+  readInputs(); FG=flatGeo(); buildLadder(); updateNote();
+  $("status").textContent="룰렛을 돌려주세요";
+  render(); renderTable();
+}
+$("rebuild").addEventListener("click",function(){if(!S.busy)rebuild();});
+["names","prizes","rows"].forEach(function(id){$(id).addEventListener("change",function(){if(!S.busy)rebuild();});});
+Array.prototype.forEach.call(document.querySelectorAll(".quick button"),function(b){
+  b.addEventListener("click",function(){ if(S.busy)return; $("rows").value=b.getAttribute("data-rows"); rebuild(); });
+});
+
+rebuild();
+})();
+</script>
+</body>
+</html>

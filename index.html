@@ -99,7 +99,7 @@
     </div>
     <div id="stageWrap"><svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <div id="status">룰렛을 돌려주세요</div>
-    <div class="note"><span id="sampleNote"></span><span id="baseNote">좌우로 <b>드래그</b>하면 원통이 돌아갑니다 · 이름을 클릭하면 그 사람만 바로 타기</span></div>
+    <div class="note"><span id="sampleNote"></span><span id="baseNote">좌우로 <b>휙 돌리면</b> 세게 돌린 만큼 더 돌아갑니다 (돌아가는 중에 잡으면 멈춤) · 이름을 클릭하면 그 사람만 바로 타기</span></div>
   </div>
 
   <div class="card">
@@ -426,21 +426,69 @@ function renderTable(){
     :'<tr><td colspan="2" style="color:var(--muted)">아직 결과가 없습니다.</td></tr>';
 }
 
-/* ---------- 상호작용 ---------- */
-var drag=null;
+/* ---------- 상호작용 (드래그 + 관성 스핀) ---------- */
+var drag=null, momentum=null;
+var FLICK_MIN=0.7;    /* 이 속도(칸/초) 이상이면 튕긴 것으로 봄 */
+var FRICTION=1.15;    /* 마찰 (클수록 빨리 멈춤) */
+var STOP_V=0.25;      /* 이 속도 밑이면 멈추고 칸에 맞춤 */
+
+function cancelMomentum(){
+  if(!momentum)return;
+  momentum=null; S.busy=false; setBusy(false);
+  $("status").textContent="잡아서 멈췄습니다 · 다시 돌려주세요";
+}
+function flick(v){
+  v=Math.max(-45,Math.min(45,v));
+  S.busy=true; setBusy(true);
+  $("status").textContent="돌리는 중...";
+  momentum={v:v,last:performance.now()};
+  requestAnimationFrame(function step(ts){
+    if(!momentum)return;
+    var dt=Math.min(0.05,(ts-momentum.last)/1000); momentum.last=ts;
+    S.rot+=momentum.v*dt;
+    momentum.v*=Math.exp(-FRICTION*dt);
+    render();
+    if(Math.abs(momentum.v)>STOP_V) requestAnimationFrame(step);
+    else { momentum=null; snapAndRun(); }
+  });
+}
+function snapAndRun(){
+  var from=S.rot,target=Math.round(S.rot),t0=null,DUR=460;
+  requestAnimationFrame(function step(ts){
+    if(t0===null)t0=ts;
+    var k=Math.max(0,Math.min(1,(ts-t0)/DUR));
+    S.rot=from+(target-from)*easeOut(k); render();
+    if(k<1) requestAnimationFrame(step);
+    else{
+      S.rot=target; render();
+      var idx=mod(-Math.round(target),S.n);
+      $("status").innerHTML='🎯 <span class="hl">'+esc(S.names[idx])+'</span> 당첨! 사다리 출발...';
+      S.busy=false; setTimeout(function(){run(idx);},420);
+    }
+  });
+}
+function rotPerPx(){
+  var box=$("stage").getBoundingClientRect();
+  var sc=(S.mode==="cyl"?CYL.W:FG.W)/box.width;
+  var Rr=(S.mode==="cyl")?CYL.R:FG.Rw;
+  return sc*S.n/(TAU*Rr);
+}
+
 $("stage").addEventListener("pointerdown",function(e){
+  if(momentum) cancelMomentum();          /* 돌아가는 중에 잡으면 멈춤 */
   if(S.busy||!S.ready)return;
-  drag={x:e.clientX,rot:S.rot,moved:0,target:e.target};
+  drag={x:e.clientX,rot:S.rot,moved:0,target:e.target,
+        samples:[{t:performance.now(),r:S.rot}]};
   $("stage").classList.add("dragging");
   try{$("stage").setPointerCapture(e.pointerId);}catch(err){}
 });
 $("stage").addEventListener("pointermove",function(e){
   if(!drag)return;
-  var box=$("stage").getBoundingClientRect();
-  var sc=(S.mode==="cyl"?CYL.W:FG.W)/box.width;
   drag.moved=Math.max(drag.moved,Math.abs(e.clientX-drag.x));
-  var Rr=(S.mode==="cyl")?CYL.R:FG.Rw;
-  S.rot=drag.rot+(e.clientX-drag.x)*sc*S.n/(TAU*Rr);
+  S.rot=drag.rot+(e.clientX-drag.x)*rotPerPx();
+  var now=performance.now();
+  drag.samples.push({t:now,r:S.rot});
+  while(drag.samples.length>2&&now-drag.samples[0].t>120) drag.samples.shift();
   render();
 });
 function endDrag(e){
@@ -450,7 +498,13 @@ function endDrag(e){
     var t=(d0&&d0.target)||e.target, col=t&&t.getAttribute&&t.getAttribute("data-col");
     if(t&&(t.id==="hub"||t.id==="hubT")) spin();
     else if(col!==null&&col!==undefined&&col!=="") run(parseInt(col,10));
+    return;
   }
+  /* 놓는 순간의 속도(칸/초)로 관성 회전 */
+  var sm=d0.samples,a=sm[0],b=sm[sm.length-1],dt=(b.t-a.t)/1000;
+  var v=dt>0.004?(b.r-a.r)/dt:0;
+  if(performance.now()-b.t>140) v=0;      /* 멈춘 채로 떼면 안 돌림 */
+  if(Math.abs(v)>=FLICK_MIN) flick(v);
 }
 $("stage").addEventListener("pointerup",endDrag);
 $("stage").addEventListener("pointercancel",function(){drag=null;$("stage").classList.remove("dragging");});
